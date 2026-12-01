@@ -43,7 +43,7 @@ main{max-width:640px;margin:0 auto;padding:12px}
 .why{font-size:13px;color:var(--mute);margin-top:2px}
 .flag{font-size:12px;color:var(--take);margin-top:4px}
 .m-cook{--c:var(--cook);--cb:var(--cookbg)}.m-takeout{--c:var(--take);--cb:var(--takebg)}.m-leftovers{--c:var(--left);--cb:var(--leftbg)}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{border:0;background:none;color:var(--mute);min-height:56px;font:inherit;font-weight:600;font-size:13px}
 nav.tabs button[aria-current=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--head)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
@@ -105,13 +105,13 @@ h2.sec{font-size:15px;color:var(--mute);margin:16px 4px 6px;font-weight:600}
 </header>
 <main id="main"></main>
 <nav class="tabs" id="tabs">
- <button data-v="today">Today</button><button data-v="week">Week</button><button data-v="meals">Meals</button><button data-v="setup">Setup</button>
+ <button data-v="today">Today</button><button data-v="week">Week</button><button data-v="meals">Meals</button>
 </nav>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
 <script>
 {
-const KEY='household.v1', SGT='Asia/Singapore';
+const KEY='household.v1', SGT='Asia/Singapore', CLIENT_ID=''; // Google sign-in key, filled in once
 const DISHES=[
  {id:'bachor',name:'Ba Chor with greens & rice',ing:['minced pork','ginger','soy sauce','green vegetables','rice'],prep:[['Defrost minced pork',1]],big:false},
  {id:'salmon',name:'Air-fried honey soy salmon, edamame & rice',ing:['salmon','honey','soy sauce','edamame','rice'],prep:[['Defrost salmon',1]],big:false},
@@ -121,7 +121,7 @@ const DISHES=[
  {id:'porridge',name:'Chicken porridge',ing:['chicken','rice'],prep:[['Defrost chicken',1]],big:true},
  {id:'bolognese',name:'Beef bolognese spaghetti',ing:['minced beef','spaghetti'],prep:[['Defrost minced beef',1]],big:true},
  {id:'creamy',name:'Creamy chicken pasta',ing:['chicken','pasta','cream'],prep:[['Defrost chicken',1]],big:false}];
-const DEF={settings:{meName:'You',partnerName:'Partner',clientId:'',myCal:'primary',partnerCal:'',winStart:'16:30',winEnd:'18:00',minCook:60,cutoff:'17:00',orderBy:'16:45',busyWeek:false,demo:true,myShare:20,eveTime:'20:30',mornTime:'07:00',bringIn:'18:00',putAway:'21:00',resetTime:'21:30',laundryDays:[1,2,3,5]},
+const DEF={settings:{meName:'You',partnerName:'Partner',clientId:'',myCal:'primary',partnerCal:'',winStart:'16:30',winEnd:'18:00',minCook:60,cutoff:'17:00',orderBy:'16:45',busyWeek:false,demo:false,myShare:20,eveTime:'20:30',mornTime:'07:00',bringIn:'18:00',putAway:'21:00',resetTime:'21:30',laundryDays:[1,2,3,5]},
  dishes:DISHES,takeout:[],kids:[{id:'P',name:'P'},{id:'C',name:'C'}],
  sets:{P:{uni:{clean:3,worn:0,drying:0},pe:{clean:3,worn:0,drying:0},nap:{A:'clean',B:'clean'}},C:{uni:{clean:3,worn:0,drying:0},pe:{clean:3,worn:0,drying:0},nap:{A:'clean',B:'clean'}}},
  cycles:{towels:{every:5,last:'2026-11-27'},sheets:{every:14,last:'2026-11-27'}},loadState:{},extra:[],away:[],processed:'',reset:{},
@@ -166,7 +166,7 @@ const dish=id=>S.dishes.find(d=>d.id===id);
 function autoMode(k,prev){
  const s=S.settings,P=s.partnerName,M=s.meName;
  const fallback=why=>prev&&prev.mode==='cook'&&dish(prev.dish)?.big?{mode:'leftovers',why:why+' · yesterday was a big cook'}:{mode:'takeout',why};
- if(!hasData(k))return{mode:'cook',cook:'partner',flex:true,why:'No calendar data yet, so assumed free'};
+ if(!hasData(k))return{mode:'cook',cook:'partner',flex:true,why:'Calendars not connected, so both of you are assumed free'};
  const me=evalPerson(k,busyFor(k,'me')),hasP=s.demo||!!s.partnerCal,pa=hasP?evalPerson(k,busyFor(k,'partner')):{free:0,late:true};
  const ok=r=>r.free>=s.minCook&&!r.late,fr=(n,r)=>r.late?`${n} busy past ${t12(s.cutoff)}`:r.free>=s.minCook?`${n} free ${r.free} min`:r.free?`${n} free ${r.free} min only`:`${n} busy`;
  const why=(s.busyWeek?'Busy week · ':'')+(hasP?fr(P,pa)+' · ':'')+fr(M,me);
@@ -213,7 +213,7 @@ const breadOn=d=>{for(let n=1;n<=S.bread.lasts;n++){const b=addDays(d,-n);if(isB
 
 /* ---- reminders: everything is pushed to you ---- */
 const LEAD=['Morning of','Night before','2 days before','3 days before'];
-const short=n=>n.split(/,| with /)[0];
+const short=n=>n.replace(/\s*\(.*?\)/g,'').split(/,| with /)[0];
 const planCache={};
 const planOf=k=>{const w=mondayOf(k);return(planCache[w]=planCache[w]||planWeek(w)).find(r=>r.k===k)};
 function mealTasks(k){
@@ -240,7 +240,11 @@ const isAway=k=>S.away.some(a=>k>=a.from&&k<=a.to);
 const isSchool=k=>dow(k)>=1&&dow(k)<=5&&!isAway(k);
 const kn=id=>S.kids.find(x=>x.id===id)?.name||id;
 function advance(){ // each school morning: one uniform + one PE worn per kid; nap sets follow the A/B pattern
- const t=todayKey();if(!S.processed){S.processed=t;return}
+ const t=todayKey();
+ if(!S.processed){if(t>='2026-12-01'&&t<='2026-12-04'){ // tonight's real state: 1 clean set each, the rest hung to dry, nap A at school
+   for(const id of['P','C'])S.sets[id]={uni:{clean:1,worn:0,drying:2},pe:{clean:1,worn:0,drying:2},nap:{A:'school',B:'clean'}};
+   S.loadState['L|2026-12-01']={stage:2,items:[{t:'Uniform & PE',kind:'uni'},{t:'Towels',kind:'other'}]};S.cycles.towels.last='2026-12-01';S.processed='2026-12-01'}
+  else{S.processed=t;save();return}}
  let d=S.processed;
  while(d<t){d=addDays(d,1);if(!isSchool(d))continue;const w=dow(d);
   for(const kid of S.kids){const x=S.sets[kid.id];
@@ -330,12 +334,15 @@ V.week=()=>{
  return`<div class="wkbar"><label class="tog"><input type="checkbox" data-s="busyWeek" ${s.busyWeek?'checked':''}> Busy week</label>
  ${ap?'<span class="ok">Approved ✓</span><button class="lnk" data-a="unapprove">Re-plan</button>':'<button class="btn" data-a="approve">Approve week</button>'}</div>`+
  plan.map(r=>{const tags=[`Breakfast: ${bfShort(r.k).toLowerCase()}`];
-  if(loadsFor(r.k).length)tags.push('laundry');if(isBake(r.k))tags.push('bake day');
+  if(dow(r.k)>=1&&dow(r.k)<=5&&isAway(r.k))tags.push('no school');if(loadsFor(r.k).length)tags.push('laundry');if(isBake(r.k))tags.push('bake day');
   if(tasksFor(r.k).some(x=>'p'.includes(x.id[0])&&x.eve))tags.push('prep tonight');
   if(r.ov)tags.push('<span class="warnt">changed by you</span>');if(r.changed)tags.push('<span class="warnt">calendar changed</span>');
   return`<button class="day m-${r.mode}${r.k===tk?' today':''}" data-k="${r.k}"><div class="d"><b>${DN[dow(r.k)]}</b><span>${dlabel(r.k)}</span></div>
   <div><div class="meal" style="margin:0"><span class="chip">${MODE[r.mode]}</span> ${dinShort(r,1)}</div><div class="tags">${tags.join(' · ')}</div></div></button>`}).join('')+
- `<p class="note pad">${s.demo?'Using demo calendar data. Connect your calendars in Setup.':S.lastFetch?'Calendars updated '+new Date(S.lastFetch).toLocaleString('en-SG',{timeZone:SGT,weekday:'short',hour:'numeric',minute:'2-digit'})+' · <button class="lnk" data-a="refresh">Refresh</button>':'Calendars not connected. See Setup.'} Tap a day to change it.</p>`;
+ `<p class="note pad">Tap a day to change it.</p>`+(s.demo?'<p class="note pad">Preview: using demo calendar data.</p>':S.lastFetch?`<p class="note pad">Calendars updated ${new Date(S.lastFetch).toLocaleString('en-SG',{timeZone:SGT,weekday:'short',hour:'numeric',minute:'2-digit'})} · <button class="lnk" data-a="refresh">Refresh</button></p>`:
+ `<details class="box"><summary>Connect your calendars (one time)</summary><p class="note">Until then, the plan assumes you're both free. Only busy/free times are read.</p>
+ ${CLIENT_ID?'':'<label class="f" for="cid">Google sign-in key</label><input id="cid">'}<label class="f" for="pcal">Her calendar (her Gmail address)</label><input id="pcal" type="email" value="${esc(s.partnerCal)}">
+ <button class="btn wide" data-a="connect">Connect</button></details>`);
 };
 V.meals=()=>{const B=S.bread,nb=[...Array(30)].map((_,i)=>addDays(todayKey(),i)).filter(isBake).slice(0,2);
  return`<h2 class="sec">Dinner rotation</h2><div class="list">`+S.dishes.map(d=>`<button class="dish" data-dish="${esc(d.id)}"><b>${esc(d.name)}</b><small>${d.prep.length?esc(d.prep.map(([t,n])=>`${t} ${LEAD[n].toLowerCase()}`).join(' · ')):'No prep ahead'}${d.big?' · makes leftovers':''}</small></button>`).join('')+`</div>
@@ -378,21 +385,24 @@ document.addEventListener('toggle',e=>{const id=e.target.dataset?.sec;if(id)e.ta
 
 /* ---- day override dialog ---- */
 function openDay(k){
- const r=planOf(k),dl=$('dlg');let mode=r.mode,cook=r.cook||'partner',bm=S.bfOv[k]||'auto';
+ const r=planOf(k),dl=$('dlg');let mode=r.mode,cook=r.cook||'partner',bm=S.bfOv[k]||'auto',ns=isAway(k);
+ const putNs=()=>{if(dow(k)<1||dow(k)>5)return;S.away=S.away.filter(a=>!(a.from===k&&a.to===k));if(ns&&!isAway(k))S.away.push({from:k,to:k})};
  const putBf=()=>{if(bm==='auto')delete S.bfOv[k];else S.bfOv[k]=bm};
  const draw=()=>{dl.innerHTML=`<h2 style="margin:0">${DN[dow(k)]} ${dlabel(k)}</h2><p class="note">Suggested dinner: ${MODE[r.auto.mode]}. ${esc(r.auto.why)}.</p>
   <label class="f">Breakfast</label><div class="modes" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0">${[['auto',breadOn(k)?'Sourdough':'Suggested (buy)'],['make','Make'],['buy','Buy bread or buns']].map(([v,l])=>`<button class="m-cook" data-bm="${v}" aria-pressed="${bm===v}">${l}</button>`).join('')}</div>
   <label class="f">Dinner</label><div class="modes" style="margin-top:0">${['cook','takeout','leftovers'].map(m=>`<button class="m-${m}" data-m="${m}" aria-pressed="${m===mode}">${MODE[m]}</button>`).join('')}<button data-m="auto" aria-pressed="false">Use suggestion</button></div>
   ${mode==='cook'?`<label class="f">Who cooks</label><div class="modes" style="margin:0">${['partner','me'].map(c=>`<button class="m-cook" data-c="${c}" aria-pressed="${c===cook}">${esc(who(c))}</button>`).join('')}</div><label class="f" for="dsel">Dish</label><select id="dsel">${S.dishes.map(d=>`<option value="${d.id}" ${d.id===r.dish?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`:''}
+  ${dow(k)>=1&&dow(k)<=5?`<div class="sw"><label for="nsch">No school this day</label><input id="nsch" type="checkbox" ${ns?'checked':''}></div>`:''}
   <div style="display:flex;gap:8px;margin-top:14px"><button class="btn ghost" data-d="close" style="flex:1">Cancel</button><button class="btn" data-d="save" style="flex:1">Save</button></div>`};
  draw();
+ dl.onchange=e=>{if(e.target.id==='nsch')ns=e.target.checked};
  dl.onclick=e=>{const bmv=e.target.closest('[data-bm]')?.dataset.bm;if(bmv){const v=$('dsel')?.value;bm=bmv;draw();if(v)$('dsel').value=v;return}
   const c=e.target.closest('[data-c]')?.dataset.c;if(c){const v=$('dsel')?.value;cook=c;draw();if(v)$('dsel').value=v;return}
   const m=e.target.closest('[data-m]')?.dataset.m,d=e.target.closest('[data-d]')?.dataset.d;
-  if(m==='auto'){delete S.overrides[k];putBf();save();dl.close();render();return}
+  if(m==='auto'){delete S.overrides[k];putBf();putNs();save();dl.close();render();return}
   if(m){mode=m;draw();return}
   if(d==='close')dl.close();
-  if(d==='save'){putBf();S.overrides[k]={mode,dish:mode==='cook'?($('dsel')?.value||r.dish):null,cook:mode==='cook'?cook:null};save();dl.close();render()}};
+  if(d==='save'){putBf();putNs();const nd=mode==='cook'?($('dsel')?.value||r.dish):null,nc=mode==='cook'?cook:null;if(S.overrides[k]||mode!==r.mode||nd!==r.dish||nc!==r.cook)S.overrides[k]={mode,dish:nd,cook:nc};save();dl.close();render()}};
  dl.showModal();
 }
 
@@ -426,7 +436,7 @@ async function getToken(){await loadGIS();return new Promise((res,rej)=>{google.
 async function refresh(){
  const s=S.settings;
  if(s.demo){toast('Turn off demo data in Settings first');return}
- if(!s.clientId){toast('Add your Google OAuth client ID in Settings');view='settings';render();return}
+ if(!s.clientId){toast('Add the Google sign-in key first');return}
  try{
   if(!token||Date.now()>tokenExp){token=await getToken();tokenExp=Date.now()+50*6e4}
   const a=at(addDays(week,-1),'00:00'),b=at(addDays(week,7),'00:00'),ids={me:s.myCal||'primary',partner:s.partnerCal};
@@ -460,6 +470,7 @@ $('main').addEventListener('click',e=>{
   for(const r of p){if(r.dish)S.lastUsed[r.dish]=r.k;delete S.overrides[r.k]}save();render();toast('Week approved')}
  if(a==='unapprove'){delete S.approved[week];save();render()}
  if(a==='refresh')refresh();
+ if(a==='connect'){S.settings.clientId=CLIENT_ID||$('cid')?.value.trim()||S.settings.clientId;S.settings.partnerCal=$('pcal').value.trim();save();refresh()}
  if(a==='addDish')openDish(null);
  if(a==='basket'){let d=todayKey();while(loadsFor(d).length)d=addDays(d,1);S.extra.push({id:'X|'+d+'|'+Date.now().toString(36),k:d});save();render();toast(`Extra load added for ${d===todayKey()?'today':DN[dow(d)]}`)}
  if(a==='addAway'){const f=$('awF').value,t=$('awT').value||f;if(!f)return toast('Pick a start date');S.away.push({from:f,to:t<f?f:t});save();render()}
