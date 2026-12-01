@@ -112,6 +112,9 @@ h2.sec{font-size:15px;color:var(--mute);margin:16px 4px 6px;font-weight:600}
 <script>
 {
 const KEY='household.v1', SGT='Asia/Singapore', CLIENT_ID=''; // Google sign-in key, filled in once
+// Which of your Google calendars count for whom. Fingerprints only, so no calendar IDs or emails sit in this public code.
+const CAL_FP={me:['30f723e1171d0c46991fd6a4','aea085e9efeb77ce0e2b3498','38d7c85c26bd2be5ebaff42f','fb43eda0e84206255125ef70'],
+ partner:['56566e70037a21e59c2e0700','651c9eb287ef3207daa3c55a','f98dcd19669ddd6ce0771cf7','a2557f9d24ed7e96e9648ef0','8d2c6e54c9488520c0393a64']};
 const DISHES=[
  {id:'bachor',name:'Ba Chor with greens & rice',ing:['minced pork','ginger','soy sauce','green vegetables','rice'],prep:[['Defrost minced pork',1]],big:false},
  {id:'salmon',name:'Air-fried honey soy salmon, edamame & rice',ing:['salmon','honey','soy sauce','edamame','rice'],prep:[['Defrost salmon',1]],big:false},
@@ -128,7 +131,7 @@ const DEF={settings:{meName:'You',partnerName:'Partner',clientId:'',myCal:'prima
  nightly:['Dishes done','Floor cleared','Clothes put away','Study room tidy and ready for her lessons'],done:{},bread:{last:'',lasts:4,skip:[],run:true,steps:[{task:'Feed starter',before:2,time:'09:00'},{task:'Mix dough, start proofing',before:1,time:'20:00'},{task:'Bake',before:0,time:'07:00'}]},busy:{me:[],partner:[]},fetched:{},approved:{},overrides:{},lastUsed:{},lastFetch:0};
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){S={}}
-S={...structuredClone(DEF),...S,settings:{...DEF.settings,...(S.settings||{})}};S.done=S.done||{};S.settings.partnerCal='';S.bfOv=S.bfOv||{};S.bread={...structuredClone(DEF.bread),...(S.bread&&'last'in S.bread?S.bread:{})};
+S={...structuredClone(DEF),...S,settings:{...DEF.settings,...(S.settings||{})}};S.done=S.done||{};S.calIds=S.calIds||{me:[],partner:[]};S.bfOv=S.bfOv||{};S.bread={...structuredClone(DEF.bread),...(S.bread&&'last'in S.bread?S.bread:{})};
 const save=()=>{try{const cut=Date.now()-35*864e5;for(const p of['me','partner'])S.busy[p]=S.busy[p].filter(x=>x[1]>cut);localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -163,13 +166,18 @@ function evalPerson(k,list){
  return{free:Math.round(max/6e4),late};
 }
 const dish=id=>S.dishes.find(d=>d.id===id);
-function autoMode(k,prev){ // only your calendar is read; she is assumed free unless it's a busy week or you change the day
- const s=S.settings,M=s.meName;
+function autoMode(k,prev){
+ const s=S.settings,P=s.partnerName,M=s.meName;
  const fallback=why=>prev&&prev.mode==='cook'&&dish(prev.dish)?.big?{mode:'leftovers',why:why+' · yesterday was a big cook'}:{mode:'takeout',why};
- const me=hasData(k)?evalPerson(k,busyFor(k,'me')):{free:999,late:false},meOK=me.free>=s.minCook&&!me.late;
- let why=!hasData(k)?"Your calendar isn't connected, so you're assumed free":me.late?`${M} busy past ${t12(s.cutoff)}`:meOK?`${M} free ${t12(s.winStart)}–${t12(s.winEnd)}`:`${M} busy before dinner`;
- if(s.busyWeek){why='Busy week · '+why;return meOK?{mode:'cook',cook:'me',why}:fallback(why)}
- return{mode:'cook',cook:'partner',flex:meOK,why};
+ if(!hasData(k))return{mode:'cook',cook:'partner',flex:true,why:'Calendars not connected, so both of you are assumed free'};
+ const me=evalPerson(k,busyFor(k,'me')),hasP=s.demo||S.calIds.partner.length>0,pa=hasP?evalPerson(k,busyFor(k,'partner')):{free:0,late:true};
+ const ok=r=>r.free>=s.minCook&&!r.late,fr=(n,r)=>r.late?`${n} busy past ${t12(s.cutoff)}`:r.free>=s.minCook?`${n} free ${r.free} min`:r.free?`${n} free ${r.free} min only`:`${n} busy`;
+ const why=(s.busyWeek?'Busy week · ':'')+(hasP?fr(P,pa)+' · ':'')+fr(M,me);
+ if(s.busyWeek)return ok(me)?{mode:'cook',cook:'me',why}:fallback(why);
+ if(ok(pa)&&ok(me))return{mode:'cook',cook:'partner',flex:true,why};
+ if(ok(pa))return{mode:'cook',cook:'partner',why};
+ if(ok(me))return{mode:'cook',cook:'me',why};
+ return fallback(why);
 }
 function pickDish(used){
  const c=S.dishes.filter(d=>!used.has(d.id));const pool=c.length?c:S.dishes;
@@ -335,7 +343,7 @@ V.week=()=>{
   return`<button class="day m-${r.mode}${r.k===tk?' today':''}" data-k="${r.k}"><div class="d"><b>${DN[dow(r.k)]}</b><span>${dlabel(r.k)}</span></div>
   <div><div class="meal" style="margin:0"><span class="chip">${MODE[r.mode]}</span> ${dinShort(r,1)}</div><div class="tags">${tags.join(' · ')}</div></div></button>`}).join('')+
  `<p class="note pad">Tap a day to change it.</p>`+(s.demo?'<p class="note pad">Preview: using demo calendar data.</p>':S.lastFetch?`<p class="note pad">Calendars updated ${new Date(S.lastFetch).toLocaleString('en-SG',{timeZone:SGT,weekday:'short',hour:'numeric',minute:'2-digit'})} · <button class="lnk" data-a="refresh">Refresh</button></p>`:
- `<details class="box"><summary>Connect your calendars (one time)</summary><p class="note">Only your calendar, and only busy/free times. Until it's connected, you're assumed free.</p>
+ `<details class="box"><summary>Connect your calendars (one time)</summary><p class="note">Signs in to your Google account and reads busy/free times from your 4 calendars and her 5 shared ones. Never event titles. Until then, you're both assumed free.</p>
  ${CLIENT_ID?'':'<label class="f" for="cid">Google sign-in key</label><input id="cid">'}
  <button class="btn wide" data-a="connect">Connect</button></details>`);
 };
@@ -426,25 +434,28 @@ function openDish(id){
 /* ---- Google free/busy ---- */
 let token=null,tokenExp=0;
 const loadGIS=()=>new Promise((res,rej)=>{if(window.google?.accounts?.oauth2)return res();const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=res;sc.onerror=()=>rej(new Error('Could not reach Google sign-in. Are you offline?'));document.head.appendChild(sc)});
-async function getToken(){await loadGIS();return new Promise((res,rej)=>{google.accounts.oauth2.initTokenClient({client_id:S.settings.clientId,scope:'https://www.googleapis.com/auth/calendar.freebusy',
+async function getToken(){await loadGIS();return new Promise((res,rej)=>{google.accounts.oauth2.initTokenClient({client_id:S.settings.clientId,scope:'https://www.googleapis.com/auth/calendar.freebusy https://www.googleapis.com/auth/calendar.calendarlist.readonly',
  callback:r=>r.error?rej(new Error('Google sign-in: '+r.error)):res(r.access_token),error_callback:e=>rej(new Error('Sign-in closed'))}).requestAccessToken()})}
+const fp=async id=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('household:'+id)))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,24);
+async function gget(url,opt={}){const r=await fetch(url,{...opt,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});
+ if(r.status===401){token=null;throw new Error('Sign-in expired. Tap Refresh again.')}const j=await r.json();if(!r.ok)throw new Error(j.error?.message||'Google request failed');return j}
 async function refresh(){
  const s=S.settings;
- if(s.demo){toast('Turn off demo data in Settings first');return}
+ if(s.demo){toast('This is the preview with demo data');return}
  if(!s.clientId){toast('Add the Google sign-in key first');return}
  try{
   if(!token||Date.now()>tokenExp){token=await getToken();tokenExp=Date.now()+50*6e4}
-  const a=at(addDays(week,-1),'00:00'),b=at(addDays(week,7),'00:00'),ids={me:s.myCal||'primary',partner:s.partnerCal};
-  const items=[{id:ids.me}];if(ids.partner)items.push({id:ids.partner});
-  const r=await fetch('https://www.googleapis.com/calendar/v3/freeBusy',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-   body:JSON.stringify({timeMin:new Date(a).toISOString(),timeMax:new Date(b).toISOString(),timeZone:SGT,items})});
-  if(r.status===401){token=null;throw new Error('Sign-in expired. Tap Refresh again.')}
-  const j=await r.json();if(!r.ok)throw new Error(j.error?.message||'Calendar request failed');
-  for(const p of['me','partner']){const id=ids[p];if(!id)continue;const c=j.calendars?.[id];
-   if(c?.errors?.length){toast(`Can't read ${p==='me'?s.meName:s.partnerName}'s calendar (${c.errors[0].reason}). Check the ID and sharing.`);continue}
-   S.busy[p]=S.busy[p].filter(x=>x[1]<=a||x[0]>=b).concat((c?.busy||[]).map(x=>[Date.parse(x.start),Date.parse(x.end)]))}
+  if(!S.calIds.me.length&&!S.calIds.partner.length){ // first connect: find the right calendars by fingerprint
+   const list=await gget('https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250');
+   for(const c of list.items||[]){const h=await fp(c.id);for(const p of['me','partner'])if(CAL_FP[p].includes(h))S.calIds[p].push(c.id)}
+   if(!S.calIds.me.length&&!S.calIds.partner.length)throw new Error("Couldn't find your calendars in this Google account")}
+  const a=at(addDays(week,-1),'00:00'),b=at(addDays(week,7),'00:00');
+  const j=await gget('https://www.googleapis.com/calendar/v3/freeBusy',{method:'POST',body:JSON.stringify({timeMin:new Date(a).toISOString(),timeMax:new Date(b).toISOString(),timeZone:SGT,items:[...S.calIds.me,...S.calIds.partner].map(id=>({id}))})});
+  for(const p of['me','partner']){const got=[];
+   for(const id of S.calIds[p]){const c=j.calendars?.[id];if(c?.errors?.length)continue;got.push(...(c?.busy||[]).map(x=>[Date.parse(x.start),Date.parse(x.end)]))}
+   S.busy[p]=S.busy[p].filter(x=>x[1]<=a||x[0]>=b).concat(got)}
   for(let i=-1;i<7;i++)S.fetched[addDays(week,i)]=Date.now();
-  S.lastFetch=Date.now();save();render();toast('Calendars updated');
+  S.lastFetch=Date.now();save();render();toast(`Calendars updated (${S.calIds.me.length} yours, ${S.calIds.partner.length} hers)`);
  }catch(e){toast(e.message)}
 }
 
