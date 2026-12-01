@@ -128,7 +128,7 @@ const DEF={settings:{meName:'You',partnerName:'Partner',clientId:'',myCal:'prima
  nightly:['Dishes done','Floor cleared','Clothes put away','Study room tidy and ready for her lessons'],done:{},bread:{last:'',lasts:4,skip:[],run:true,steps:[{task:'Feed starter',before:2,time:'09:00'},{task:'Mix dough, start proofing',before:1,time:'20:00'},{task:'Bake',before:0,time:'07:00'}]},busy:{me:[],partner:[]},fetched:{},approved:{},overrides:{},lastUsed:{},lastFetch:0};
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){S={}}
-S={...structuredClone(DEF),...S,settings:{...DEF.settings,...(S.settings||{})}};S.done=S.done||{};S.bfOv=S.bfOv||{};S.bread={...structuredClone(DEF.bread),...(S.bread&&'last'in S.bread?S.bread:{})};
+S={...structuredClone(DEF),...S,settings:{...DEF.settings,...(S.settings||{})}};S.done=S.done||{};S.settings.partnerCal='';S.bfOv=S.bfOv||{};S.bread={...structuredClone(DEF.bread),...(S.bread&&'last'in S.bread?S.bread:{})};
 const save=()=>{try{const cut=Date.now()-35*864e5;for(const p of['me','partner'])S.busy[p]=S.busy[p].filter(x=>x[1]>cut);localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -163,18 +163,13 @@ function evalPerson(k,list){
  return{free:Math.round(max/6e4),late};
 }
 const dish=id=>S.dishes.find(d=>d.id===id);
-function autoMode(k,prev){
- const s=S.settings,P=s.partnerName,M=s.meName;
+function autoMode(k,prev){ // only your calendar is read; she is assumed free unless it's a busy week or you change the day
+ const s=S.settings,M=s.meName;
  const fallback=why=>prev&&prev.mode==='cook'&&dish(prev.dish)?.big?{mode:'leftovers',why:why+' · yesterday was a big cook'}:{mode:'takeout',why};
- if(!hasData(k))return{mode:'cook',cook:'partner',flex:true,why:'Calendars not connected, so both of you are assumed free'};
- const me=evalPerson(k,busyFor(k,'me')),hasP=s.demo||!!s.partnerCal,pa=hasP?evalPerson(k,busyFor(k,'partner')):{free:0,late:true};
- const ok=r=>r.free>=s.minCook&&!r.late,fr=(n,r)=>r.late?`${n} busy past ${t12(s.cutoff)}`:r.free>=s.minCook?`${n} free ${r.free} min`:r.free?`${n} free ${r.free} min only`:`${n} busy`;
- const why=(s.busyWeek?'Busy week · ':'')+(hasP?fr(P,pa)+' · ':'')+fr(M,me);
- if(s.busyWeek)return ok(me)?{mode:'cook',cook:'me',why}:fallback(why);
- if(ok(pa)&&ok(me))return{mode:'cook',cook:'partner',flex:true,why};
- if(ok(pa))return{mode:'cook',cook:'partner',why};
- if(ok(me))return{mode:'cook',cook:'me',why};
- return fallback(why);
+ const me=hasData(k)?evalPerson(k,busyFor(k,'me')):{free:999,late:false},meOK=me.free>=s.minCook&&!me.late;
+ let why=!hasData(k)?"Your calendar isn't connected, so you're assumed free":me.late?`${M} busy past ${t12(s.cutoff)}`:meOK?`${M} free ${t12(s.winStart)}–${t12(s.winEnd)}`:`${M} busy before dinner`;
+ if(s.busyWeek){why='Busy week · '+why;return meOK?{mode:'cook',cook:'me',why}:fallback(why)}
+ return{mode:'cook',cook:'partner',flex:meOK,why};
 }
 function pickDish(used){
  const c=S.dishes.filter(d=>!used.has(d.id));const pool=c.length?c:S.dishes;
@@ -340,8 +335,8 @@ V.week=()=>{
   return`<button class="day m-${r.mode}${r.k===tk?' today':''}" data-k="${r.k}"><div class="d"><b>${DN[dow(r.k)]}</b><span>${dlabel(r.k)}</span></div>
   <div><div class="meal" style="margin:0"><span class="chip">${MODE[r.mode]}</span> ${dinShort(r,1)}</div><div class="tags">${tags.join(' · ')}</div></div></button>`}).join('')+
  `<p class="note pad">Tap a day to change it.</p>`+(s.demo?'<p class="note pad">Preview: using demo calendar data.</p>':S.lastFetch?`<p class="note pad">Calendars updated ${new Date(S.lastFetch).toLocaleString('en-SG',{timeZone:SGT,weekday:'short',hour:'numeric',minute:'2-digit'})} · <button class="lnk" data-a="refresh">Refresh</button></p>`:
- `<details class="box"><summary>Connect your calendars (one time)</summary><p class="note">Until then, the plan assumes you're both free. Only busy/free times are read.</p>
- ${CLIENT_ID?'':'<label class="f" for="cid">Google sign-in key</label><input id="cid">'}<label class="f" for="pcal">Her calendar (her Gmail address)</label><input id="pcal" type="email" value="${esc(s.partnerCal)}">
+ `<details class="box"><summary>Connect your calendars (one time)</summary><p class="note">Only your calendar, and only busy/free times. Until it's connected, you're assumed free.</p>
+ ${CLIENT_ID?'':'<label class="f" for="cid">Google sign-in key</label><input id="cid">'}
  <button class="btn wide" data-a="connect">Connect</button></details>`);
 };
 V.meals=()=>{const B=S.bread,nb=[...Array(30)].map((_,i)=>addDays(todayKey(),i)).filter(isBake).slice(0,2);
@@ -470,7 +465,7 @@ $('main').addEventListener('click',e=>{
   for(const r of p){if(r.dish)S.lastUsed[r.dish]=r.k;delete S.overrides[r.k]}save();render();toast('Week approved')}
  if(a==='unapprove'){delete S.approved[week];save();render()}
  if(a==='refresh')refresh();
- if(a==='connect'){S.settings.clientId=CLIENT_ID||$('cid')?.value.trim()||S.settings.clientId;S.settings.partnerCal=$('pcal').value.trim();save();refresh()}
+ if(a==='connect'){S.settings.clientId=CLIENT_ID||$('cid')?.value.trim()||S.settings.clientId;save();refresh()}
  if(a==='addDish')openDish(null);
  if(a==='basket'){let d=todayKey();while(loadsFor(d).length)d=addDays(d,1);S.extra.push({id:'X|'+d+'|'+Date.now().toString(36),k:d});save();render();toast(`Extra load added for ${d===todayKey()?'today':DN[dow(d)]}`)}
  if(a==='addAway'){const f=$('awF').value,t=$('awT').value||f;if(!f)return toast('Pick a start date');S.away.push({from:f,to:t<f?f:t});save();render()}
