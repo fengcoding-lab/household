@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Household Planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d3b34">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Household">
+<style>
+/* VOICE: calm, practical household notebook; nothing to read twice.
+   IDEA: a fridge-door week planner — one strip per day, coloured by what's for dinner.
+   PICTURE: the week itself, seven tappable day strips.
+   COLOUR and TYPE: deep pine header, white paper; cook green, takeout orange, leftovers blue. System sans so it works offline.
+   LAYOUT: header, approve bar, day strips, bottom tab bar. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f4f2ee,#121513);--card:light-dark(#ffffff,#1c201e);--ink:light-dark(#1b1d1c,#eceeed);
+ --mute:light-dark(#5f6662,#9aa39e);--line:light-dark(#e2dfd9,#2c322f);--head:#1d3b34;
+ --cook:light-dark(#2f7d4f,#5cbf85);--take:light-dark(#c46a12,#f0a24d);--left:light-dark(#3566a8,#7ea8e6);
+ --cookbg:light-dark(#e6f3ea,#173022);--takebg:light-dark(#fbeedd,#35260f);--leftbg:light-dark(#e3ecf8,#162438)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{background:var(--head);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px}
+header h1{margin:0;font-size:24px;line-height:1.1}
+[hidden]{display:none!important}
+.wk{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:15px;opacity:.9}
+.wk button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;width:44px;height:36px;font-size:20px}
+.wk span{flex:1;text-align:center}
+main{max-width:640px;margin:0 auto;padding:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.bar .grow{flex:1 1 160px;color:var(--mute)}
+.btn{border:0;border-radius:10px;min-height:44px;padding:0 16px;font:inherit;font-weight:600;font-size:15px;background:var(--head);color:#fff}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:focus-visible,.day:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--take);outline-offset:2px}
+.day{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:14px;padding:12px;margin-bottom:8px;font:inherit}
+.day.today{box-shadow:0 0 0 2px var(--c)}
+.d b{display:block;font-size:17px}.day{align-items:center;padding:10px 12px}.d span{font-size:13px;color:var(--mute)}
+.chip{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--cb);color:var(--c)}
+.meal{font-weight:600;margin-top:4px}
+.why{font-size:13px;color:var(--mute);margin-top:2px}
+.flag{font-size:12px;color:var(--take);margin-top:4px}
+.m-cook{--c:var(--cook);--cb:var(--cookbg)}.m-takeout{--c:var(--take);--cb:var(--takebg)}.m-leftovers{--c:var(--left);--cb:var(--leftbg)}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{border:0;background:none;color:var(--mute);min-height:56px;font:inherit;font-weight:600;font-size:13px}
+nav.tabs button[aria-current=true]{color:var(--ink);box-shadow:inset 0 3px 0 var(--head)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.card h2{font-size:18px;margin:0 0 8px}
+label.f{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
+input,select{width:100%;min-height:44px;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0}
+.sw input{width:24px;min-height:24px}
+.note{font-size:13px;color:var(--mute)}
+ul.plain{margin:6px 0 0;padding-left:18px}
+dialog{border:0;border-radius:18px;padding:18px;width:min(92vw,420px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.modes button{min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-weight:600;font-size:15px}
+.modes button:disabled{opacity:.4}
+.modes button[aria-pressed=true]{border-color:var(--c);background:var(--cb);color:var(--c)}
+.bf{font-size:13px;color:var(--mute);margin-bottom:4px}.bf.no{color:var(--take);font-weight:600}
+.flagt{display:block;color:var(--take);font-weight:600;font-size:13px}
+.load{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}
+.stages{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.stages span{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.stages span.on{background:var(--cookbg);color:var(--cook);border-color:transparent}
+.ok{color:var(--cook);font-weight:600;white-space:nowrap}
+.kid{display:flex;flex-direction:column;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.kid span{color:var(--mute)}
+.cyc{padding:8px 0;border-top:1px solid var(--line)}
+.sum{display:grid;gap:8px;margin-bottom:12px}
+.sumrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:6px solid var(--c,var(--line));border-radius:14px;padding:12px 14px;font:inherit;min-height:64px}
+.sumrow span{grid-column:1;font-size:13px;color:var(--mute)}.sumrow b{grid-column:1;font-size:17px}.sumrow i{grid-column:2;grid-row:1/3;font-style:normal;font-size:14px;color:var(--mute)}
+.alert{background:var(--takebg);color:var(--ink);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px}.alert b{display:block;color:var(--take);margin-bottom:4px}
+h2.sec{font-size:15px;color:var(--mute);margin:16px 4px 6px;font-weight:600}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 14px}
+.list .task:first-child{border-top:0}.task{padding:12px 0;min-height:56px}.task b{font-weight:600}
+.donebox{margin-top:10px}.donebox summary,.box summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.donebox summary{color:var(--mute);padding:0 4px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;margin-top:10px}.box[open] summary{margin-bottom:4px}
+.wide{width:100%;margin-top:10px}
+.pad{padding:8px 4px}
+.tags{font-size:13px;color:var(--mute);margin-top:4px}.warnt{color:var(--take);font-weight:600}
+.wkbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.tog{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:600}.tog input{width:22px;min-height:22px}
+.lnk{background:none;border:0;color:var(--ink);text-decoration:underline;font:inherit;font-size:14px;min-height:44px;padding:0 6px}
+.dish{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);color:var(--ink);font:inherit;padding:12px 0}.dish:first-child{border-top:0}.dish small{display:block;color:var(--mute);font-size:13px}
+.kidbox{padding:8px 0;border-top:1px solid var(--line)}.kidbox:first-of-type{border-top:0}.kname{font-weight:700;width:auto;max-width:160px;background:none;border:1px dashed var(--line)}
+.prep{font-size:13px;margin-top:4px;color:var(--ink)}
+.card h3{font-size:14px;color:var(--mute);margin:10px 0 2px}
+.task{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+.task input{width:24px;min-height:24px;margin-top:2px;flex:none}.task small{display:block;color:var(--mute);font-size:13px}
+.task input:checked+span{opacity:.5;text-decoration:line-through}
+.days{display:flex;flex-wrap:wrap;gap:6px 14px}.days label{display:flex;align-items:center;gap:6px;min-height:36px}.days input{width:20px;min-height:20px}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1b1d1c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){#toast {transition:none}}
+</style>
+</head>
+<body>
+<header>
+ <h1 id="ttl">This Week</h1>
+ <div class="wk" id="wknav"><button id="prevW" aria-label="Previous week">‹</button><span id="wkLabel"></span><button id="nextW" aria-label="Next week">›</button></div>
+</header>
+<main id="main"></main>
+<nav class="tabs" id="tabs">
+ <button data-v="today">Today</button><button data-v="week">Week</button><button data-v="meals">Meals</button><button data-v="setup">Setup</button>
+</nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script>
+{
+const KEY='household.v1', SGT='Asia/Singapore';
+const DISHES=[
+ {id:'bachor',name:'Ba Chor with greens & rice',ing:['minced pork','ginger','soy sauce','green vegetables','rice'],prep:[['Defrost minced pork',1]],big:false},
+ {id:'salmon',name:'Air-fried honey soy salmon, edamame & rice',ing:['salmon','honey','soy sauce','edamame','rice'],prep:[['Defrost salmon',1]],big:false},
+ {id:'blackbean',name:'Black bean pork rib soup with rice',ing:['pork ribs','black beans','carrots','green vegetables (optional)','rice'],prep:[['Defrost pork ribs',1]],big:true},
+ {id:'chsoup',name:'Chicken soup (corn, carrot, potato) with rice',ing:['chicken','corn','carrots','potato','rice'],prep:[['Defrost chicken',1]],big:true},
+ {id:'chmac',name:'Chicken macaroni',ing:['whole chicken','macaroni','carrot'],prep:[['Defrost whole chicken',1]],big:true},
+ {id:'porridge',name:'Chicken porridge',ing:['chicken','rice'],prep:[['Defrost chicken',1]],big:true},
+ {id:'bolognese',name:'Beef bolognese spaghetti',ing:['minced beef','spaghetti'],prep:[['Defrost minced beef',1]],big:true},
+ {id:'creamy',name:'Creamy chicken pasta',ing:['chicken','pasta','cream'],prep:[['Defrost chicken',1]],big:false}];
+const DEF={settings:{meName:'You',partnerName:'Partner',clientId:'',myCal:'primary',partnerCal:'',winStart:'16:30',winEnd:'18:00',minCook:60,cutoff:'17:00',orderBy:'16:45',busyWeek:false,demo:true,myShare:20,eveTime:'20:30',mornTime:'07:00',bringIn:'18:00',putAway:'21:00',resetTime:'21:30',laundryDays:[1,2,3,5]},
+ dishes:DISHES,takeout:[],kids:[{id:'P',name:'P'},{id:'C',name:'C'}],
+ sets:{P:{uni:{clean:3,worn:0,drying:0},pe:{clean:3,worn:0,drying:0},nap:{A:'clean',B:'clean'}},C:{uni:{clean:3,worn:0,drying:0},pe:{clean:3,worn:0,drying:0},nap:{A:'clean',B:'clean'}}},
+ cycles:{towels:{every:5,last:'2026-11-27'},sheets:{every:14,last:'2026-11-27'}},loadState:{},extra:[],away:[],processed:'',reset:{},
+ nightly:['Dishes done','Floor cleared','Clothes put away','Study room tidy and ready for her lessons'],done:{},bread:{last:'',lasts:4,skip:[],run:true,steps:[{task:'Feed starter',before:2,time:'09:00'},{task:'Mix dough, start proofing',before:1,time:'20:00'},{task:'Bake',before:0,time:'07:00'}]},busy:{me:[],partner:[]},fetched:{},approved:{},overrides:{},lastUsed:{},lastFetch:0};
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){S={}}
+S={...structuredClone(DEF),...S,settings:{...DEF.settings,...(S.settings||{})}};S.done=S.done||{};S.bfOv=S.bfOv||{};S.bread={...structuredClone(DEF.bread),...(S.bread&&'last'in S.bread?S.bread:{})};
+const save=()=>{try{const cut=Date.now()-35*864e5;for(const p of['me','partner'])S.busy[p]=S.busy[p].filter(x=>x[1]>cut);localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),3200)};
+
+/* ---- dates, all in Singapore time ---- */
+const fk=new Intl.DateTimeFormat('en-CA',{timeZone:SGT,year:'numeric',month:'2-digit',day:'2-digit'});
+const todayKey=()=>fk.format(new Date());
+const addDays=(k,n)=>{const d=new Date(k+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const dow=k=>new Date(k+'T00:00:00Z').getUTCDay();
+const mondayOf=k=>addDays(k,-((dow(k)+6)%7));
+const at=(k,hm)=>Date.parse(`${k}T${hm}:00+08:00`);
+const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dlabel=k=>{const d=new Date(k+'T00:00:00Z');return d.getUTCDate()+' '+MN[d.getUTCMonth()]};
+const t12=hm=>{let[h,m]=hm.split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return h+(m?':'+String(m).padStart(2,'0'):'')+' '+ap};
+let week=dow(todayKey())===0?addDays(todayKey(),1):mondayOf(todayKey()); // Sunday shows next week's proposal
+
+/* ---- busy blocks (free/busy only: start and end, never titles) ---- */
+const DEMO={1:{me:[['10:00','12:00']],partner:[['09:00','11:00']]},2:{me:[['15:00','17:30']],partner:[['16:00','17:45']]},
+ 3:{me:[],partner:[['13:00','15:00']]},4:{me:[['16:00','18:00']],partner:[['14:00','16:00']]},5:{me:[['09:00','12:00']],partner:[]},6:{me:[],partner:[]},0:{me:[['11:00','13:00']],partner:[]}};
+const hasData=k=>S.settings.demo||!!S.fetched[k];
+function busyFor(k,p){
+ if(S.settings.demo)return(DEMO[dow(k)][p]||[]).map(([a,b])=>[at(k,a),at(k,b)]);
+ const a=at(k,'00:00'),b=at(addDays(k,1),'00:00');return S.busy[p].filter(x=>x[0]<b&&x[1]>a);
+}
+function evalPerson(k,list){
+ const s=S.settings,ws=at(k,s.winStart),we=at(k,s.winEnd),cut=at(k,s.cutoff);
+ const iv=list.filter(([a,b])=>a<we&&b>ws).sort((x,y)=>x[0]-y[0]);
+ let cur=ws,max=0,late=false;
+ for(const[a,b]of iv){if(a>cur)max=Math.max(max,a-cur);cur=Math.max(cur,b);if(b>cut)late=true}
+ if(we>cur)max=Math.max(max,we-cur);
+ return{free:Math.round(max/6e4),late};
+}
+const dish=id=>S.dishes.find(d=>d.id===id);
+function autoMode(k,prev){
+ const s=S.settings,P=s.partnerName,M=s.meName;
+ const fallback=why=>prev&&prev.mode==='cook'&&dish(prev.dish)?.big?{mode:'leftovers',why:why+' · yesterday was a big cook'}:{mode:'takeout',why};
+ if(!hasData(k))return{mode:'cook',cook:'partner',flex:true,why:'No calendar data yet, so assumed free'};
+ const me=evalPerson(k,busyFor(k,'me')),hasP=s.demo||!!s.partnerCal,pa=hasP?evalPerson(k,busyFor(k,'partner')):{free:0,late:true};
+ const ok=r=>r.free>=s.minCook&&!r.late,fr=(n,r)=>r.late?`${n} busy past ${t12(s.cutoff)}`:r.free>=s.minCook?`${n} free ${r.free} min`:r.free?`${n} free ${r.free} min only`:`${n} busy`;
+ const why=(s.busyWeek?'Busy week · ':'')+(hasP?fr(P,pa)+' · ':'')+fr(M,me);
+ if(s.busyWeek)return ok(me)?{mode:'cook',cook:'me',why}:fallback(why);
+ if(ok(pa)&&ok(me))return{mode:'cook',cook:'partner',flex:true,why};
+ if(ok(pa))return{mode:'cook',cook:'partner',why};
+ if(ok(me))return{mode:'cook',cook:'me',why};
+ return fallback(why);
+}
+function pickDish(used){
+ const c=S.dishes.filter(d=>!used.has(d.id));const pool=c.length?c:S.dishes;
+ return[...pool].sort((a,b)=>(S.lastUsed[a.id]||'').localeCompare(S.lastUsed[b.id]||''))[0]?.id;
+}
+function planWeek(ws){
+ const ap=S.approved[ws],prevK=addDays(ws,-1),pap=S.approved[mondayOf(prevK)];
+ let prev=S.overrides[prevK]||pap?.[prevK]||null;const used=new Set(),out=[];
+ for(let i=0;i<7;i++){
+  const k=addDays(ws,i),auto=autoMode(k,prev),ov=S.overrides[k],a=ap?.[k];
+  const fixed=ov||a,r={k,auto,mode:fixed?.mode||auto.mode,dish:fixed?.dish||null,cook:fixed?fixed.cook||'partner':auto.cook,flex:!fixed&&auto.flex,ov:!!ov,changed:!!(a&&!ov&&a.mode!==auto.mode)};
+  if(r.mode==='cook'&&!r.dish)r.dish=pickDish(used);
+  if(r.mode!=='cook'){r.dish=null;r.cook=null}
+  if(r.dish)used.add(r.dish);
+  if(r.mode==='leftovers')r.from=prev?.dish||null;
+  out.push(r);prev=r;
+ }
+ // Your share: on nights you're both free, you take enough of them to reach your target share of cook nights.
+ const cooks=out.filter(r=>r.mode==='cook'),target=Math.round(cooks.length*(S.settings.myShare||0)/100);
+ let mine=cooks.filter(r=>r.cook==='me').length;
+ for(const r of cooks.filter(r=>r.flex).sort((a,b)=>(dow(b.k)%6===0)-(dow(a.k)%6===0))){if(mine>=target)break;r.cook='me';r.auto.why+=' · your turn';mine++}
+ return out;
+}
+const who=c=>c==='me'?S.settings.meName:S.settings.partnerName;
+const MODE={cook:'Cook',takeout:'Takeout',leftovers:'Leftovers'};
+function mealLine(r){
+ if(r.mode==='cook')return esc(dish(r.dish)?.name||'Pick a dish');
+ if(r.mode==='takeout')return'Order by '+t12(S.settings.orderBy);
+ return'Leftovers'+(r.from&&dish(r.from)?': '+esc(dish(r.from).name):'');
+}
+
+/* ---- bread: one loaf covers `lasts` breakfasts, starting the morning after baking ---- */
+const dd=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+const isBake=d=>{const B=S.bread;if(!B.last)return false;const n=dd(B.last,d);return n>=0&&n%B.lasts===0&&!B.skip.includes(d)};
+const breadOn=d=>{for(let n=1;n<=S.bread.lasts;n++){const b=addDays(d,-n);if(isBake(b))return{b,day:n}}return null};
+
+/* ---- reminders: everything is pushed to you ---- */
+const LEAD=['Morning of','Night before','2 days before','3 days before'];
+const short=n=>n.split(/,| with /)[0];
+const planCache={};
+const planOf=k=>{const w=mondayOf(k);return(planCache[w]=planCache[w]||planWeek(w)).find(r=>r.k===k)};
+function mealTasks(k){
+ const s=S.settings,out=[];
+ for(let n=0;n<=3;n++){const d=addDays(k,n),r=planOf(d),ds=r?.mode==='cook'&&dish(r.dish);if(!ds)continue;
+  for(const[task,lead]of ds.prep)if(+lead===n)out.push({id:`p|${d}|${task}`,eve:n>0,time:n>0?s.eveTime:s.mornTime,text:`${task}`,sub:`for ${n===0?'tonight':DN[dow(d)]}: ${short(ds.name)}${r.cook?' ('+cooks(r.cook)+')':''}`})}
+ const B=S.bread,bake=isBake;
+ for(let n=0;n<=3;n++){const d=addDays(k,n);if(!bake(d))continue;
+  for(const st of B.steps)if(+st.before===n)out.push({id:`b|${d}|${st.task}`,eve:st.time>='12:00',time:st.time,text:st.task,sub:`sourdough, bake ${n===0?'today':DN[dow(d)]}`})}
+ if(B.run&&bfMode(addDays(k,1))==='buy')out.push({id:`r|${k}`,eve:true,time:s.eveTime,text:'Buy bread or buns',sub:`for ${DN[dow(addDays(k,1))]} breakfast`});
+ return out.sort((a,b)=>a.time.localeCompare(b.time));
+}
+const bfMode=k=>S.bfOv[k]||(breadOn(k)?'sourdough':'buy');
+const bfLine=k=>{const m=bfMode(k),b=breadOn(k);return m==='make'?'Make breakfast':m==='buy'?'Buy bread or buns':b?`Sourdough (loaf day ${b.day} of ${S.bread.lasts})`:'Sourdough (no loaf planned)'};
+const isDone=t=>t.done||!!S.done[t.id];
+const taskRow=t=>`<label class="task"><input type="checkbox" ${t.load?`data-load="${esc(t.load)}"`:`data-t="${esc(t.id)}"`} ${isDone(t)?'checked':''} ${t.load&&isDone(t)?'disabled':''}><span><b>${esc(t.text)}</b><small>${t12(t.time)} · ${esc(t.sub)}</small></span></label>`;
+const bfShort=k=>({sourdough:'Sourdough',make:'Make it',buy:'Buy bread or buns'})[bfMode(k)];
+const cooks=c=>c==='me'&&S.settings.meName==='You'?'You cook':who(c)+' cooks';
+const dinShort=(r,wk)=>r.mode==='cook'?`${esc(short(dish(r.dish)?.name||'Cook'))} · ${esc(cooks(r.cook))}`:r.mode==='takeout'?`${wk?'O':'Takeout · o'}rder by ${t12(S.settings.orderBy)}`:`Leftovers${r.from&&dish(r.from)?' · '+esc(short(dish(r.from).name)):''}`;
+
+/* ---- step 3: laundry, cycles, school items ---- */
+const STAGE=['Wash','Hang to dry','Take down & fold','Put away'],DONE=['Washed','Hung','Folded','Put away'];
+const isAway=k=>S.away.some(a=>k>=a.from&&k<=a.to);
+const isSchool=k=>dow(k)>=1&&dow(k)<=5&&!isAway(k);
+const kn=id=>S.kids.find(x=>x.id===id)?.name||id;
+function advance(){ // each school morning: one uniform + one PE worn per kid; nap sets follow the A/B pattern
+ const t=todayKey();if(!S.processed){S.processed=t;return}
+ let d=S.processed;
+ while(d<t){d=addDays(d,1);if(!isSchool(d))continue;const w=dow(d);
+  for(const kid of S.kids){const x=S.sets[kid.id];
+   for(const g of['uni','pe'])if(x[g].clean>0){x[g].clean--;x[g].worn++}
+   if(w===1&&x.nap.A==='clean')x.nap.A='school';if(w===3&&x.nap.A==='school')x.nap.A='dirty';
+   if(w===4&&x.nap.B==='clean')x.nap.B='school';if(w===5&&x.nap.B==='school')x.nap.B='dirty'}}
+ S.processed=t;save();
+}
+function cycleDays(){ // due date, bundled if the other is due within 2 days, moved onto a takeout night if one is up to 2 days earlier
+ const C=S.cycles,t=todayKey(),due={};for(const c in C)due[c]=addDays(C[c].last,C[c].every);
+ if(due.sheets>due.towels&&dd(due.towels,due.sheets)<=2)due.sheets=due.towels;
+ else if(due.towels>due.sheets&&dd(due.sheets,due.towels)<=2)due.towels=due.sheets;
+ const out={};for(const c in due){let d=due[c]<t?t:due[c];
+  for(let n=0;n<=2;n++){const x=addDays(d,-n);if(x<t)break;if(planOf(x)?.mode==='takeout'){d=x;break}}out[c]=d}
+ return out;
+}
+const LBASE={1:'Weekend backlog',2:'Uniform & PE',3:'General load',5:'Uniform & PE'};
+function loadItems(base,k,tw,sh,uni){
+ const it=[{t:base,kind:uni?'uni':'other'}];if(tw)it.push({t:'Towels',kind:'other'});if(sh)it.push({t:'Bedsheets (all beds)',kind:'other'});
+ for(const set of['A','B']){const refs=S.kids.filter(x=>S.sets[x.id].nap[set]==='dirty').map(x=>[x.id,set]);
+  if(refs.length)it.push({t:`Nap set ${set} (${refs.map(r=>kn(r[0])).join(', ')})`,kind:'nap',refs})}
+ return it;
+}
+function loadsFor(k){
+ const cy=cycleDays(),tw=cy.towels===k,sh=cy.sheets===k,w=dow(k),out=[];
+ if(S.settings.laundryDays.includes(w)||tw||sh)out.push({id:'L|'+k,k,base:LBASE[w]||'Load',uni:w===2||w===5,tw,sh});
+ S.extra.filter(x=>x.k===k).forEach(x=>out.push({id:x.id,k,base:'Extra load (basket full)',uni:true}));
+ return out.map(l=>{const st=S.loadState[l.id];return{...l,stage:st?.stage||0,items:st?.items||loadItems(l.base,k,l.tw,l.sh,l.uni)}});
+}
+function stepLoad(l){
+ const st=S.loadState[l.id]=S.loadState[l.id]||{stage:0,items:l.items};if(st.stage>=4)return;st.stage++;
+ const uni=st.items.some(i=>i.kind==='uni');
+ if(st.stage===1)for(const i of st.items){const c=i.t==='Towels'?'towels':i.t.startsWith('Bedsheets')?'sheets':null;if(c&&l.k>S.cycles[c].last)S.cycles[c].last=l.k}
+ if(st.stage===1&&uni)for(const kid of S.kids)for(const g of['uni','pe']){const x=S.sets[kid.id][g];x.drying+=x.worn;x.worn=0}
+ if(st.stage===4){if(uni)for(const kid of S.kids)for(const g of['uni','pe']){const x=S.sets[kid.id][g];x.clean+=x.drying;x.drying=0}
+  for(const i of st.items)if(i.kind==='nap')for(const[kid,set]of i.refs)if(S.sets[kid]?.nap[set]==='dirty')S.sets[kid].nap[set]='clean'}
+ save();render();
+}
+const openLoads=()=>{const t=todayKey(),o=[];for(let n=7;n>=1;n--)for(const l of loadsFor(addDays(t,-n)))if(l.stage>0&&l.stage<4)o.push(l);return o};
+const loadRow=l=>`<div class="load"><div><b>${esc(l.items.map(i=>i.t).join(' + '))}</b><div class="stages">${STAGE.map((n,i)=>`<span class="${i<l.stage?'on':''}">${n}</span>`).join('')}</div>${l.k!==todayKey()?`<small class="flagt">From ${DN[dow(l.k)]}, still open</small>`:''}</div>
+ ${l.stage<4?`<button class="btn" data-load="${esc(l.id)}">${DONE[l.stage]}</button>`:'<span class="ok">Done ✓</span>'}</div>`;
+function homeTasks(k){
+ const s=S.settings,out=[],ls=loadsFor(k),cy=cycleDays();
+ const opn=[];for(let n=7;n>=1;n--)opn.push(...loadsFor(addDays(k,-n)).filter(l=>l.stage>0&&l.stage<4));
+ for(const l of[...opn,...ls]){const T=l.items.map(i=>i.t).join(' + '),old=l.k<k,base={id:'L:'+l.id,load:l.id};
+  if(l.stage===0&&!old)out.push({...base,time:s.mornTime,text:'Wash: '+T,sub:l.uni&&dow(k)===2?"so Thursday's uniform is dry by Wednesday night":'tick once washed'});
+  if(l.stage===1)out.push({...base,time:s.mornTime,text:'Hang to dry: '+T,sub:'tick once it is on the rack'});
+  if(l.stage===2&&!old)out.push({...base,time:s.mornTime,text:'Hung to dry: '+T,sub:'take it down tomorrow',done:true});
+  if(l.stage===2&&old)out.push({...base,time:s.bringIn,text:'Take down & fold: '+T,sub:`hung ${DN[dow(l.k)]}, should be dry`});
+  if(l.stage===3)out.push({...base,time:s.putAway,text:'Put away: '+T,sub:'folded, still to put away'});
+  if(l.stage===4&&!old)out.push({...base,time:s.putAway,text:'Laundry put away: '+T,sub:'all stages done',done:true});}
+ out.push({id:`n|${k}`,eve:true,time:s.resetTime,text:'Nightly reset',sub:S.nightly.join(', ').toLowerCase()});
+ for(const c of['towels','sheets'])if(cy[c]===k)out.push({id:`c|${c}|${k}`,eve:false,time:s.mornTime,text:c==='towels'?'Change towels':'Change all bedsheets',sub:`every ${S.cycles[c].every} days · ticking resets the cycle`});
+ const nx=addDays(k,1);
+ if(isSchool(nx)){const w=dow(nx),nap=w===1?'A':w===4?'B':null,warn=[];
+  const D={},N={},fm=o=>Object.entries(o).map(([l,ks])=>`${l} for ${ks.join(' & ')}`).join(', ');
+  for(const kid of S.kids){const x=S.sets[kid.id];for(const[g,lab]of[['uni','uniform'],['pe','PE']])if(x[g].clean<1)((x[g].drying>0?D:N)[lab]=(x[g].drying>0?D:N)[lab]||[]).push(kn(kid.id));if(nap&&x.nap[nap]!=='clean')warn.push(`${kn(kid.id)}'s nap set ${nap} isn't clean`)}
+  if(Object.keys(D).length)warn.unshift(`Still drying: ${fm(D)}. Fold and put away before packing.`);if(Object.keys(N).length)warn.unshift(`No clean ${fm(N)}.`);
+  out.push({id:`k|${k}`,eve:true,time:s.eveTime,text:`Pack ${DN[w]}'s bags`,sub:`PE attire${nap?' + nap set '+nap:''} for ${S.kids.map(x=>kn(x.id)).join(' & ')}`,warn:warn.join(' ')})}
+ if(dow(k)===5)for(const kid of S.kids)if(S.sets[kid.id].nap.A==='dirty')out.push({id:`f|${k}|${kid.id}`,eve:false,time:s.mornTime,text:`Wash ${kn(kid.id)}'s nap set A`,sub:'needed clean for Monday',warn:'Still not washed'});
+ return out;
+}
+const tasksFor=k=>[...mealTasks(k),...homeTasks(k)].sort((a,b)=>a.time.localeCompare(b.time));
+
+/* ---- views ---- */
+let view='today';
+function render(){
+ for(const w in planCache)delete planCache[w];
+ for(const b of $('tabs').children)b.setAttribute('aria-current',b.dataset.v===view);
+ $('wknav').hidden=view!=='week';
+ $('ttl').textContent=view==='today'?`Today · ${DN[dow(todayKey())]} ${dlabel(todayKey())}`:{week:'This Week',meals:'Meals',setup:'Setup'}[view];
+ $('main').innerHTML=V[view]();
+}
+const V={};
+V.today=()=>{
+ const k=todayKey(),tm=addDays(k,1),r=planOf(k),ts=tasksFor(k),todo=ts.filter(t=>!isDone(t)),done=ts.filter(isDone),warns=ts.filter(t=>t.warn).map(t=>t.warn);
+ return`<div class="sum"><button class="sumrow m-${r.mode}" data-k="${k}"><span>Dinner tonight</span><b>${dinShort(r)}</b><i>Change</i></button>
+ <button class="sumrow" data-k="${tm}"><span>Breakfast tomorrow</span><b>${bfShort(tm)}</b><i>Change</i></button></div>
+ ${warns.length?`<div class="alert"><b>Heads up</b>${warns.map(w=>`<div>${esc(w)}</div>`).join('')}</div>`:''}
+ <h2 class="sec">To do</h2><div class="list">${todo.map(taskRow).join('')||'<p class="note pad">All done for today.</p>'}</div>
+ ${done.length?`<details class="donebox"><summary>Done today (${done.length})</summary><div class="list">${done.map(taskRow).join('')}</div></details>`:''}
+ <button class="btn ghost wide" data-a="basket">Laundry basket's full: add a load</button>`;
+};
+V.week=()=>{
+ const s=S.settings,plan=planWeek(week),ap=!!S.approved[week],tk=todayKey();
+ $('wkLabel').textContent=`${dlabel(week)} – ${dlabel(addDays(week,6))}`;
+ return`<div class="wkbar"><label class="tog"><input type="checkbox" data-s="busyWeek" ${s.busyWeek?'checked':''}> Busy week</label>
+ ${ap?'<span class="ok">Approved ✓</span><button class="lnk" data-a="unapprove">Re-plan</button>':'<button class="btn" data-a="approve">Approve week</button>'}</div>`+
+ plan.map(r=>{const tags=[`Breakfast: ${bfShort(r.k).toLowerCase()}`];
+  if(loadsFor(r.k).length)tags.push('laundry');if(isBake(r.k))tags.push('bake day');
+  if(tasksFor(r.k).some(x=>'p'.includes(x.id[0])&&x.eve))tags.push('prep tonight');
+  if(r.ov)tags.push('<span class="warnt">changed by you</span>');if(r.changed)tags.push('<span class="warnt">calendar changed</span>');
+  return`<button class="day m-${r.mode}${r.k===tk?' today':''}" data-k="${r.k}"><div class="d"><b>${DN[dow(r.k)]}</b><span>${dlabel(r.k)}</span></div>
+  <div><div class="meal" style="margin:0"><span class="chip">${MODE[r.mode]}</span> ${dinShort(r,1)}</div><div class="tags">${tags.join(' · ')}</div></div></button>`}).join('')+
+ `<p class="note pad">${s.demo?'Using demo calendar data. Connect your calendars in Setup.':S.lastFetch?'Calendars updated '+new Date(S.lastFetch).toLocaleString('en-SG',{timeZone:SGT,weekday:'short',hour:'numeric',minute:'2-digit'})+' · <button class="lnk" data-a="refresh">Refresh</button>':'Calendars not connected. See Setup.'} Tap a day to change it.</p>`;
+};
+V.meals=()=>{const B=S.bread,nb=[...Array(30)].map((_,i)=>addDays(todayKey(),i)).filter(isBake).slice(0,2);
+ return`<h2 class="sec">Dinner rotation</h2><div class="list">`+S.dishes.map(d=>`<button class="dish" data-dish="${esc(d.id)}"><b>${esc(d.name)}</b><small>${d.prep.length?esc(d.prep.map(([t,n])=>`${t} ${LEAD[n].toLowerCase()}`).join(' · ')):'No prep ahead'}${d.big?' · makes leftovers':''}</small></button>`).join('')+`</div>
+ <button class="btn ghost wide" data-a="addDish">Add a dish</button>
+ <details class="box"><summary>Takeout places (${S.takeout.length})</summary>${S.takeout.map((t,i)=>`<div class="sw"><span><b>${esc(t.name)}</b>${t.note?'<br><small class="note">'+esc(t.note)+'</small>':''}</span><button class="lnk" data-rmt="${i}">Remove</button></div>`).join('')}
+ <div class="row"><input id="tkName" placeholder="Name"><input id="tkNote" placeholder="How to order"></div><button class="btn wide" data-a="addTk">Add place</button></details>
+ <details class="box"><summary>Sourdough${nb.length?` · next bake ${DN[dow(nb[0])]} ${dlabel(nb[0])}`:''}</summary>
+ <p class="note">Each loaf covers ${B.lasts} breakfasts. The next bake is planned for when it runs out, and you're reminded to feed the starter 48 hours before.</p>
+ <button class="btn wide" data-a="bakedToday">She baked today</button>
+ <div class="row"><div><label class="f" for="bl">Last bake</label><input id="bl" type="date" data-b="last" value="${esc(B.last)}"></div><div><label class="f" for="bn">Loaf lasts (days)</label><input id="bn" type="number" min="1" max="10" data-b="lasts" value="${B.lasts}"></div></div>
+ ${(()=>{const n0=[...Array(30)].map((_,i)=>addDays(todayKey(),i)).find(d=>{const n=B.last?dd(B.last,d):-1;return n>=0&&n%B.lasts===0});return n0?`<div class="sw"><label for="bsk">Skip the ${DN[dow(n0)]} bake and buy bread instead</label><input id="bsk" type="checkbox" data-skip="${n0}" ${B.skip.includes(n0)?'checked':''}></div>`:''})()}
+ ${B.steps.map((st,i)=>`<label class="f">${esc(st.task)}</label><div class="row"><select data-bs="${i}" data-f="before">${[0,1,2,3].map(n=>`<option value="${n}" ${+st.before===n?'selected':''}>${['Bake day','Day before','2 days before','3 days before'][n]}</option>`).join('')}</select><input type="time" data-bs="${i}" data-f="time" value="${esc(st.time)}"></div>`).join('')}
+ <div class="sw"><label for="brun">Remind me the night before when breakfast is bought</label><input id="brun" type="checkbox" data-a="brun" ${B.run?'checked':''}></div></details>`;
+};
+V.setup=()=>{const s=S.settings,cy=cycleDays(),f=(id,l,t='text',x='')=>`<label class="f" for="s-${id}">${l}</label><input id="s-${id}" data-s="${id}" type="${t}" value="${esc(s[id])}" ${x}>`;
+ const sec=(id,title,hint,body)=>`<details class="box" data-sec="${id}" ${openSec.has(id)?'open':''}><summary>${title}</summary>${hint?`<p class="note">${hint}</p>`:''}${body}</details>`;
+ return sec('kids',"Kids' school clothes right now","Fix these if the app is out of step with reality. After that it keeps count by itself.",
+  S.kids.map(kid=>{const x=S.sets[kid.id],sel=g=>`<select data-kid="${kid.id}" data-g="${g}">${[0,1,2,3].map(n=>`<option ${x[g].clean===n?'selected':''}>${n}</option>`).join('')}</select>`,
+   ns=set=>`<select data-kid="${kid.id}" data-nap="${set}">${[['clean','Clean, at home'],['school','At school'],['dirty','Needs washing']].map(([v,l])=>`<option value="${v}" ${x.nap[set]===v?'selected':''}>${l}</option>`).join('')}</select>`;
+   return`<div class="kidbox"><input class="kname" data-kname="${kid.id}" value="${esc(kid.name)}" aria-label="Child's name">
+   <div class="row"><div><label class="f">Clean uniforms</label>${sel('uni')}</div><div><label class="f">Clean PE sets</label>${sel('pe')}</div></div>
+   <div class="row"><div><label class="f">Nap set A</label>${ns('A')}</div><div><label class="f">Nap set B</label>${ns('B')}</div></div></div>`}).join(''))+
+ sec('cycles','Towels & bedsheets','Ticking the chore, or washing them in a load, restarts the count.',['towels','sheets'].map(c=>{const C=S.cycles[c];return`<div class="kidbox"><b>${c==='towels'?'Towels':'Bedsheets, all beds'}</b> <span class="note">next ${DN[dow(cy[c])]} ${dlabel(cy[c])}</span>
+  <div class="row"><div><label class="f">Last changed</label><input type="date" data-cy="${c}" data-f="last" value="${esc(C.last)}"></div><div><label class="f">Every (days)</label><input type="number" min="1" data-cy="${c}" data-f="every" value="${C.every}"></div></div></div>`}).join(''))+
+ sec('laundry','Laundry days & times','',`<div class="days">${[1,2,3,4,5,6,0].map(i=>`<label><input type="checkbox" data-ld="${i}" ${s.laundryDays.includes(i)?'checked':''}> ${DN[i]}</label>`).join('')}</div>
+  <div class="row"><div>${f('bringIn','Take down & fold','time')}</div><div>${f('putAway','Put away by','time')}</div></div>`)+
+ sec('away','Away / no school days','No uniforms, bag reminders or nap-bedding swaps on these days.',`${S.away.map((a,i)=>`<div class="sw"><span>${dlabel(a.from)} – ${dlabel(a.to)}</span><button class="lnk" data-rmaway="${i}">Remove</button></div>`).join('')}
+  <div class="row"><div><label class="f">From</label><input type="date" id="awF"></div><div><label class="f">To</label><input type="date" id="awT"></div></div><button class="btn wide" data-a="addAway">Add</button>`)+
+ sec('dinner','Dinner rules',`${esc(s.partnerName)} cooks by default. You cook when she can't, plus your share of nights you're both free. Takeout when neither of you can.`,
+  `<div class="row"><div>${f('winStart','Cooking from','time')}</div><div>${f('winEnd','Dinner at','time')}</div></div>
+  <div class="row"><div>${f('minCook','Cooking takes (min)','number','min="15" step="5"')}</div><div>${f('cutoff','Too late if busy past','time')}</div></div>
+  <div class="row"><div>${f('orderBy','Order takeout by','time')}</div><div>${f('myShare','Your share of cooking (%)','number','min="0" max="100" step="5"')}</div></div>`)+
+ sec('cal','Google calendars',"Only busy and free times are read. Never titles, people or notes.",`<div class="sw"><label for="s-demo">Use demo data</label><input id="s-demo" type="checkbox" data-s="demo" ${s.demo?'checked':''}></div>
+  ${f('clientId','Google sign-in key (OAuth client ID)')}${f('myCal','Your calendar','text','placeholder="primary"')}${f('partnerCal',"Her calendar (usually her email)",'email')}<button class="btn wide" data-a="refresh">Connect & refresh</button>`)+
+ sec('more','Reminder times & names','',`<div class="row"><div>${f('mornTime','Morning reminders','time')}</div><div>${f('eveTime','Evening reminders','time')}</div></div>${f('resetTime','Nightly reset','time')}
+  <div class="row"><div>${f('meName','You')}</div><div>${f('partnerName','Partner')}</div></div><button class="btn ghost wide" data-a="reset">Erase all app data</button>`);
+};
+const openSec=new Set(['kids']);
+document.addEventListener('toggle',e=>{const id=e.target.dataset?.sec;if(id)e.target.open?openSec.add(id):openSec.delete(id)},true);
+
+/* ---- day override dialog ---- */
+function openDay(k){
+ const r=planOf(k),dl=$('dlg');let mode=r.mode,cook=r.cook||'partner',bm=S.bfOv[k]||'auto';
+ const putBf=()=>{if(bm==='auto')delete S.bfOv[k];else S.bfOv[k]=bm};
+ const draw=()=>{dl.innerHTML=`<h2 style="margin:0">${DN[dow(k)]} ${dlabel(k)}</h2><p class="note">Suggested dinner: ${MODE[r.auto.mode]}. ${esc(r.auto.why)}.</p>
+  <label class="f">Breakfast</label><div class="modes" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0">${[['auto',breadOn(k)?'Sourdough':'Suggested (buy)'],['make','Make'],['buy','Buy bread or buns']].map(([v,l])=>`<button class="m-cook" data-bm="${v}" aria-pressed="${bm===v}">${l}</button>`).join('')}</div>
+  <label class="f">Dinner</label><div class="modes" style="margin-top:0">${['cook','takeout','leftovers'].map(m=>`<button class="m-${m}" data-m="${m}" aria-pressed="${m===mode}">${MODE[m]}</button>`).join('')}<button data-m="auto" aria-pressed="false">Use suggestion</button></div>
+  ${mode==='cook'?`<label class="f">Who cooks</label><div class="modes" style="margin:0">${['partner','me'].map(c=>`<button class="m-cook" data-c="${c}" aria-pressed="${c===cook}">${esc(who(c))}</button>`).join('')}</div><label class="f" for="dsel">Dish</label><select id="dsel">${S.dishes.map(d=>`<option value="${d.id}" ${d.id===r.dish?'selected':''}>${esc(d.name)}</option>`).join('')}</select>`:''}
+  <div style="display:flex;gap:8px;margin-top:14px"><button class="btn ghost" data-d="close" style="flex:1">Cancel</button><button class="btn" data-d="save" style="flex:1">Save</button></div>`};
+ draw();
+ dl.onclick=e=>{const bmv=e.target.closest('[data-bm]')?.dataset.bm;if(bmv){const v=$('dsel')?.value;bm=bmv;draw();if(v)$('dsel').value=v;return}
+  const c=e.target.closest('[data-c]')?.dataset.c;if(c){const v=$('dsel')?.value;cook=c;draw();if(v)$('dsel').value=v;return}
+  const m=e.target.closest('[data-m]')?.dataset.m,d=e.target.closest('[data-d]')?.dataset.d;
+  if(m==='auto'){delete S.overrides[k];putBf();save();dl.close();render();return}
+  if(m){mode=m;draw();return}
+  if(d==='close')dl.close();
+  if(d==='save'){putBf();S.overrides[k]={mode,dish:mode==='cook'?($('dsel')?.value||r.dish):null,cook:mode==='cook'?cook:null};save();dl.close();render()}};
+ dl.showModal();
+}
+
+/* ---- dish editor ---- */
+function openDish(id){
+ const dl=$('dlg'),d=id?structuredClone(dish(id)):{id:'d'+Date.now().toString(36),name:'',ing:[],prep:[],big:false};
+ const prepRow=([t,n]=['',1])=>`<div class="row pr" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 44px;margin-top:6px"><input value="${esc(t)}" placeholder="e.g. Defrost chicken"><select>${LEAD.map((l,i)=>`<option value="${i}" ${+n===i?'selected':''}>${l}</option>`).join('')}</select><button class="btn ghost" data-x="rm" aria-label="Remove step" style="padding:0">×</button></div>`;
+ dl.innerHTML=`<h2 style="margin:0">${id?'Edit dish':'New dish'}</h2>
+ <label class="f" for="dn">Name</label><input id="dn" value="${esc(d.name)}">
+ <label class="f" for="di">Ingredients (comma-separated)</label><input id="di" value="${esc(d.ing.join(', '))}">
+ <label class="f">Prep ahead</label><div id="dp">${d.prep.map(prepRow).join('')}</div><button class="btn ghost" data-x="add" style="margin-top:8px">Add prep step</button>
+ <div class="sw"><label for="db">Big cook (leaves leftovers)</label><input id="db" type="checkbox" ${d.big?'checked':''}></div>
+ <div style="display:flex;gap:8px;margin-top:10px">${id?'<button class="btn ghost" data-x="del">Delete</button>':''}<button class="btn ghost" data-x="close" style="flex:1">Cancel</button><button class="btn" data-x="save" style="flex:1">Save</button></div>`;
+ dl.onclick=e=>{const x=e.target.closest('[data-x]')?.dataset.x;if(!x)return;
+  if(x==='add')$('dp').insertAdjacentHTML('beforeend',prepRow());
+  if(x==='rm')e.target.closest('.pr').remove();
+  if(x==='close')dl.close();
+  if(x==='del'){if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Sure?';return}S.dishes=S.dishes.filter(q=>q.id!==id);save();dl.close();render()}
+  if(x==='save'){const name=$('dn').value.trim();if(!name){toast('Give the dish a name');return}
+   Object.assign(d,{name,ing:$('di').value.split(',').map(v=>v.trim()).filter(Boolean),big:$('db').checked,
+    prep:[...dl.querySelectorAll('.pr')].map(r=>[r.querySelector('input').value.trim(),+r.querySelector('select').value]).filter(p=>p[0])});
+   const i=S.dishes.findIndex(q=>q.id===d.id);if(i>=0)S.dishes[i]=d;else S.dishes.push(d);save();dl.close();render()}};
+ dl.showModal();
+}
+
+/* ---- Google free/busy ---- */
+let token=null,tokenExp=0;
+const loadGIS=()=>new Promise((res,rej)=>{if(window.google?.accounts?.oauth2)return res();const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=res;sc.onerror=()=>rej(new Error('Could not reach Google sign-in. Are you offline?'));document.head.appendChild(sc)});
+async function getToken(){await loadGIS();return new Promise((res,rej)=>{google.accounts.oauth2.initTokenClient({client_id:S.settings.clientId,scope:'https://www.googleapis.com/auth/calendar.freebusy',
+ callback:r=>r.error?rej(new Error('Google sign-in: '+r.error)):res(r.access_token),error_callback:e=>rej(new Error('Sign-in closed'))}).requestAccessToken()})}
+async function refresh(){
+ const s=S.settings;
+ if(s.demo){toast('Turn off demo data in Settings first');return}
+ if(!s.clientId){toast('Add your Google OAuth client ID in Settings');view='settings';render();return}
+ try{
+  if(!token||Date.now()>tokenExp){token=await getToken();tokenExp=Date.now()+50*6e4}
+  const a=at(addDays(week,-1),'00:00'),b=at(addDays(week,7),'00:00'),ids={me:s.myCal||'primary',partner:s.partnerCal};
+  const items=[{id:ids.me}];if(ids.partner)items.push({id:ids.partner});
+  const r=await fetch('https://www.googleapis.com/calendar/v3/freeBusy',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+   body:JSON.stringify({timeMin:new Date(a).toISOString(),timeMax:new Date(b).toISOString(),timeZone:SGT,items})});
+  if(r.status===401){token=null;throw new Error('Sign-in expired. Tap Refresh again.')}
+  const j=await r.json();if(!r.ok)throw new Error(j.error?.message||'Calendar request failed');
+  for(const p of['me','partner']){const id=ids[p];if(!id)continue;const c=j.calendars?.[id];
+   if(c?.errors?.length){toast(`Can't read ${p==='me'?s.meName:s.partnerName}'s calendar (${c.errors[0].reason}). Check the ID and sharing.`);continue}
+   S.busy[p]=S.busy[p].filter(x=>x[1]<=a||x[0]>=b).concat((c?.busy||[]).map(x=>[Date.parse(x.start),Date.parse(x.end)]))}
+  for(let i=-1;i<7;i++)S.fetched[addDays(week,i)]=Date.now();
+  S.lastFetch=Date.now();save();render();toast('Calendars updated');
+ }catch(e){toast(e.message)}
+}
+
+/* ---- events ---- */
+$('tabs').onclick=e=>{const v=e.target.closest('button')?.dataset.v;if(v){view=v;render();scrollTo(0,0)}};
+$('prevW').onclick=()=>{week=addDays(week,-7);render()};
+$('nextW').onclick=()=>{week=addDays(week,7);render()};
+$('main').addEventListener('click',e=>{
+ const ld=e.target.closest('[data-load]');if(ld){const id=ld.dataset.load,k=id.split('|')[1],l=loadsFor(k).find(x=>x.id===id);if(l)stepLoad(l);return}
+ const cyd=e.target.closest('[data-cydone]');if(cyd){S.cycles[cyd.dataset.cydone].last=todayKey();save();render();toast('Cycle reset');return}
+ const rma=e.target.closest('[data-rmaway]');if(rma){S.away.splice(+rma.dataset.rmaway,1);save();render();return}
+ const qbf=e.target.closest('[data-qbf]');if(qbf){const[d,v]=qbf.dataset.qbf.split('|');if(v===(breadOn(d)?'sourdough':'buy'))delete S.bfOv[d];else S.bfOv[d]=v;save();render();return}
+ const dsh=e.target.closest('[data-dish]');if(dsh)return openDish(dsh.dataset.dish);
+ const day=e.target.closest('[data-k]');if(day)return openDay(day.dataset.k);
+ const rmt=e.target.closest('[data-rmt]');if(rmt){S.takeout.splice(+rmt.dataset.rmt,1);save();render();return}
+ const a=e.target.closest('[data-a]')?.dataset.a;
+ if(a==='approve'){const p=planWeek(week);S.approved[week]=Object.fromEntries(p.map(r=>[r.k,{mode:r.mode,dish:r.dish,cook:r.cook}]));
+  for(const r of p){if(r.dish)S.lastUsed[r.dish]=r.k;delete S.overrides[r.k]}save();render();toast('Week approved')}
+ if(a==='unapprove'){delete S.approved[week];save();render()}
+ if(a==='refresh')refresh();
+ if(a==='addDish')openDish(null);
+ if(a==='basket'){let d=todayKey();while(loadsFor(d).length)d=addDays(d,1);S.extra.push({id:'X|'+d+'|'+Date.now().toString(36),k:d});save();render();toast(`Extra load added for ${d===todayKey()?'today':DN[dow(d)]}`)}
+ if(a==='addAway'){const f=$('awF').value,t=$('awT').value||f;if(!f)return toast('Pick a start date');S.away.push({from:f,to:t<f?f:t});save();render()}
+ if(a==='noCook'){S.overrides[todayKey()]={mode:'takeout',dish:null,cook:null};save();render();toast('Takeout tonight. Order by '+t12(S.settings.orderBy))}
+ if(a==='reCook'){delete S.overrides[todayKey()];save();render()}
+ if(a==='bakedToday'){S.bread.last=todayKey();S.bread.skip=[];save();render();toast('Bake logged. Next cycle planned.')}
+ if(a==='addTk'){const n=$('tkName').value.trim();if(!n)return toast('Enter a name');S.takeout.push({name:n,note:$('tkNote').value.trim()});save();render()}
+ if(a==='reset'){if(e.target.dataset.sure){localStorage.removeItem(KEY);location.reload()}else{e.target.dataset.sure=1;e.target.textContent='Tap again to erase everything'}}
+});
+$('main').addEventListener('change',e=>{const t=e.target,B=S.bread;
+ if(t.dataset.load){const id=t.dataset.load,l=loadsFor(id.split('|')[1]).find(x=>x.id===id);if(l)stepLoad(l);return}
+ if(t.dataset.t){const id=t.dataset.t;if(t.checked){S.done[id]=Date.now();if(id[0]==='c'){const[,c,k]=id.split('|');S.done[id]=S.cycles[c].last;S.cycles[c].last=k;render()}}
+  else{if(id[0]==='c'){const[,c]=id.split('|');if(typeof S.done[id]==='string')S.cycles[c].last=S.done[id];render()}delete S.done[id]}save();if(view==='today')render();return}
+ if(t.dataset.r){if(t.checked)S.reset[t.dataset.r]=1;else delete S.reset[t.dataset.r];save();return}
+ if(t.dataset.cy){const C=S.cycles[t.dataset.cy];C[t.dataset.f]=t.dataset.f==='every'?Math.max(1,+t.value||1):t.value;save();render();return}
+ if(t.dataset.g){const x=S.sets[t.dataset.kid][t.dataset.g];x.clean=+t.value;x.worn=3-x.clean;x.drying=0;save();render();return}
+ if(t.dataset.nap){S.sets[t.dataset.kid].nap[t.dataset.nap]=t.value;save();return}
+ if(t.dataset.kname){S.kids.find(x=>x.id===t.dataset.kname).name=t.value.trim()||t.dataset.kname;save();return}
+ if(t.dataset.ld){const i=+t.dataset.ld,L=S.settings.laundryDays;S.settings.laundryDays=t.checked?[...new Set([...L,i])]:L.filter(x=>x!==i);save();return}
+ if(t.dataset.b){B[t.dataset.b]=t.dataset.b==='lasts'?Math.min(10,Math.max(1,+t.value||4)):t.value;B.skip=[];save();render();return}
+ if(t.dataset.skip){const d=t.dataset.skip;B.skip=t.checked?[...new Set([...B.skip,d])]:B.skip.filter(x=>x!==d);save();render();return}
+ if(t.dataset.bs){B.steps[+t.dataset.bs][t.dataset.f]=t.dataset.f==='before'?+t.value:t.value;save();return}
+ if(t.dataset.a==='brun'){B.run=t.checked;save();return}
+ const id=t.dataset.s;if(!id)return;const rr=id==='busyWeek'||id==='demo';
+ S.settings[id]=e.target.type==='checkbox'?e.target.checked:e.target.type==='number'?(id==='myShare'?Math.min(100,Math.max(0,+e.target.value||0)):Math.max(15,+e.target.value||60)):e.target.value.trim();save();if(rr)render()});
+advance();
+render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
